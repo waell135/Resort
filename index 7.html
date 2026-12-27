@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>حجز المنتجع</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<style>:root{--pri:#0B7C9E}*{box-sizing:border-box}body{margin:0;background:#EEF6F7;color:#0B2A3A;font-family:Tajawal,system-ui,sans-serif;line-height:1.6}
+.wrap{max-width:560px;margin:auto;padding:16px}header img{max-width:150px;max-height:100px}h1,h2{margin:8px 0}
+input,select,textarea,button{width:100%;font:inherit;padding:11px;margin-top:6px;border:2px solid #D5E3E6;border-radius:12px;background:#fff;color:inherit}
+button{background:var(--pri);color:#fff;border:0;font-weight:700;cursor:pointer}label{display:block;margin-top:8px}
+.card{background:#fff;border:1px solid #D5E3E6;border-radius:16px;padding:14px;margin-top:12px}.opt{background:#fff;color:inherit;border:2px solid #D5E3E6;display:flex;justify-content:space-between}.opt.on{border-color:var(--pri);background:#DDF1F8}
+.ph{display:flex;gap:8px;overflow-x:auto}.ph figure{margin:8px 0;flex:0 0 80%}.ph img{width:100%;height:200px;object-fit:cover;border-radius:12px}.pre{white-space:pre-wrap}[hidden],.off{display:none!important}</style></head><body><div class="wrap" id="wrap" style="visibility:hidden">
+<header><img id="logo" hidden alt="الشعار"><h1 id="title">منتجعنا</h1><p id="desc" class="pre"></p></header>
+<main id="guest"><h2>اختر وحدتك</h2><div id="units"></div><div class="ph" id="up"></div><p id="busy"></p>
+<form id="f"><label>الدخول<input name="in" type="date" required></label><label>الخروج<input name="out" type="date" required></label><label>الاسم<input name="name" required maxlength="80"></label><label>الجوال<input name="phone" type="tel" required maxlength="20"></label><label>عدد الضيوف<input name="guests" type="number" min="1" value="2"></label><h2 id="total"></h2><button>أرسل طلب الحجز</button></form>
+<p id="m" role="status"></p><div id="mine" class="card pre" hidden></div><p id="pay" class="pre card" hidden></p><a id="wa" target="_blank" rel="noopener" hidden>تواصل معنا على واتساب</a><details class="card" id="tb"><summary>شروط الحجز</summary><p id="terms" class="pre"></p></details>
+<h2>مرافق المنتجع</h2><div class="ph" id="rp"></div><div style="height:100vh"></div><button type="button" id="lg" aria-label="دخول الإدارة" style="display:block;width:32px;margin:0 auto;padding:4px;background:none;color:inherit;opacity:.25;font-size:14px">⚙︎</button>
+<div id="login" class="card" hidden><input id="le" type="email" placeholder="الإيميل"><input id="lp" type="password" placeholder="كلمة المرور"><button id="lok">دخول</button></div></main>
+<main id="adm" hidden><button id="out">خروج</button><p id="am" role="status"></p>
+<details class="card"><summary>الإعدادات</summary><div id="cf"></div><label>الشعار<input id="cl" type="file" accept="image/*"></label><button id="nl">إزالة الشعار</button><h2>الوحدات</h2><div id="us"></div><button id="au">+ وحدة</button><button id="sv">حفظ الإعدادات</button></details>
+<details class="card"><summary>الصور</summary><select id="pt"></select><input id="pc" placeholder="وصف الصورة"><input id="pf" type="file" accept="image/*" multiple><div id="pl"></div></details>
+<form id="bf" class="card"><h2>حجز</h2><input name="name" placeholder="الاسم" required><input name="phone" placeholder="الجوال"><select name="unit"></select><label>الدخول<input name="in" type="date" required></label><label>الخروج<input name="out" type="date" required></label><input name="guests" type="number" placeholder="الضيوف"><input name="price" type="number" placeholder="السعر"><input name="paid" type="number" placeholder="المدفوع"><select name="status"><option>جديد</option><option>مؤكد</option><option>وصل</option><option>منتهي</option><option>ملغي</option></select><textarea name="notes" placeholder="ملاحظات"></textarea><button>حفظ الحجز</button><button type="reset">حجز جديد</button></form>
+<div id="bl"></div></main></div>
+<script>
+// ١) ضع إعدادات مشروعك من Firebase ، ٢) وإيميل الإدارة
+const FB={apiKey:"AIzaSyBju-F_7iodZpSurVRTgQfI_TwB62Ou_So",authDomain:"resort-30888.firebaseapp.com",projectId:"resort-30888",appId:"1:957273355346:web:10ca23ba3d466e22125b8b"};
+const $=id=>document.getElementById(id),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+let C={units:[]},P=[],B=[],BK=[],unit=null,edit=null,db,au,subs=[];
+const D={pick:'اختر وحدتك',in:'الدخول',out_:'الخروج',name:'الاسم',phone:'الجوال',guests:'عدد الضيوف',send:'أرسل طلب الحجز',wa:'تواصل معنا على واتساب',terms:'شروط الحجز',fac:'مرافق المنتجع',busy:'محجوز: ',total:'المجموع: ',cur:'ريال',we:'ويكند',taken:'الوحدة محجوزة في هذه التواريخ',dates:'تأكد من التواريخ',err:'ما انرسل الطلب، حاول مرة ثانية.'};
+const t=k=>(C.tx&&C.tx[k])||D[k];
+function texts(){const set=(e,v)=>e.firstChild?e.firstChild.textContent=v:e.textContent=v,f=$('f');set(H1,t('pick'));[['in','in'],['out','out_'],['name','name'],['phone','phone'],['guests','guests']].forEach(([n,k])=>set(f.elements[n].parentNode,t(k)));set(f.querySelector('button'),t('send'));set($('wa'),t('wa'));set($('tb').querySelector('summary'),t('terms'));set(H2,t('fac'))}
+const N={pick:'اختيار الوحدة',ph:'صور الوحدة',busy:'الأيام المحجوزة',form:'نموذج الحجز',pay:'معلومات الدفع (بعد الإرسال)',wa:'رابط الواتساب',terms:'شروط الحجز',fac:'مرافق المنتجع وصورها'};
+const H1=document.querySelector('#guest>h2'),H2=$('rp').previousElementSibling,GAP=$('lg').previousElementSibling;
+const SEC={pick:[H1,$('units')],ph:[$('up')],busy:[$('busy')],form:[$('f'),$('m'),$('mine')],pay:[$('pay')],wa:[$('wa')],terms:[$('tb')],fac:[H2,$('rp')]};
+const keys=()=>{const o=(C.order||[]).filter(k=>SEC[k]);return[...o,...Object.keys(SEC).filter(k=>!o.includes(k))]};
+let shown=Object.keys(SEC).join();
+function order(){const k=keys();if(k.join()===shown)return;shown=k.join();k.forEach(x=>SEC[x].forEach(e=>$('guest').insertBefore(e,GAP)))}
+function sorter(id,title,list,names){const d=el('details',null,'card'),l=el('div');l.id=id;d.append(el('summary',title),l);list.forEach(k=>{const r=el('div'),u=el('button','↑'),n=el('button','↓'),x=el('b',names[k]);r.dataset.k=k;r.style.cssText='display:flex;gap:6px;align-items:center';x.style.flex=1;u.type=n.type='button';u.style.width=n.style.width='44px';u.onclick=()=>r.previousElementSibling&&r.previousElementSibling.before(r);n.onclick=()=>r.nextElementSibling&&r.nextElementSibling.after(r);const c=el('input');c.type='checkbox';c.style.cssText='width:24px;height:24px';c.checked=LOCK.includes(k)||!(C.hide||[]).includes(k);c.disabled=LOCK.includes(k);c.title='ظاهر للعميل';c.setAttribute('aria-label','ظاهر للعميل: '+names[k]);r.append(c,x,u,n);l.append(r)});return d}
+const FN={in:'الدخول',out:'الخروج',name:'الاسم',phone:'الجوال',guests:'عدد الضيوف'};
+const fkeys=()=>{const o=(C.forder||[]).filter(k=>FN[k]);return[...o,...Object.keys(FN).filter(k=>!o.includes(k))]};
+let fshown=Object.keys(FN).join();
+function forderApply(){const k=fkeys();if(k.join()===fshown)return;fshown=k.join();k.forEach(n=>$('f').insertBefore($('f').elements[n].parentNode,$('total')))}
+const LOCK=['pick','form','name','in','out'];
+function hideApply(){const h=C.hide||[];Object.keys(SEC).forEach(k=>SEC[k].forEach(e=>e.classList.toggle('off',h.includes(k)&&!LOCK.includes(k))));['phone','guests'].forEach(n=>{const i=$('f').elements[n],off=h.includes(n);i.parentNode.classList.toggle('off',off);if(n==='phone')i.required=!off;i.disabled=off})}
+function mine(){let b=null;try{b=JSON.parse(localStorage.getItem('myBooking'))}catch(x){}showMine(b)}
+function showMine(b){const e=$('mine');e.hidden=!b||b.out<new Date().toLocaleDateString('en-CA');if(e.hidden)return;e.textContent='';e.append(el('b','طلب حجزك رقم '+b.no),el('div','الوحدة: '+b.unit+'\nالدخول: '+b.in+'\nالخروج: '+b.out+'\nالاسم: '+b.name+'\nالمبلغ: '+b.total+' ريال\nالحالة: '+(!b.status||b.status==='جديد'?'بانتظار تأكيد الإدارة':b.status)))}
+function watch(){let b=null;try{b=JSON.parse(localStorage.getItem('myBooking'))}catch(x){}if(!b||!b.id)return;
+subs.push(db.doc('bookings/'+b.id).onSnapshot(s=>{if(!s.exists)return;const d=s.data();Object.assign(b,{status:d.status,in:d.in,out:d.out,name:d.name,total:d.price,unit:uname(d.unit)});try{localStorage.setItem('myBooking',JSON.stringify(b))}catch(x){}showMine(b)},()=>{}))}
+async function setStatus(b,v,sel){if(busyOn(v)&&BK.some(o=>o.id!==b.id&&busyOn(o.status)&&o.unit===b.unit&&overlap(b,o))){sel.value=b.status;return say('فيه حجز مؤكد في نفس التواريخ')}
+const w=db.batch(),z=db.doc('busy/'+b.id);w.update(db.doc('bookings/'+b.id),{status:v});busyOn(v)?w.set(z,{unit:b.unit,in:b.in,out:b.out}):w.delete(z);try{await w.commit();say('تم تغيير الحالة')}catch(x){sel.value=b.status;fail()}}
+const TX=[['title','اسم المنتجع'],['desc','الوصف'],['terms','الشروط'],['okmsg','رسالة تظهر للعميل بعد إرسال الحجز'],['pay','معلومات الدفع'],['wa','واتساب مع رمز الدولة'],['color','اللون']];
+const overlap=(a,b)=>a.in<b.out&&a.out>b.in,uname=id=>(C.units.find(u=>u.id===id)||{name:'وحدة محذوفة'}).name;
+function total(u,a,b){let t=0,n=0;for(let x=Date.parse(a);x<Date.parse(b)&&n<365;x+=864e5,n++){const d=new Date(x).getUTCDay();t+=(d===4||d===5)&&u.wprice?u.wprice:u.price}return t}
+function fig(p){const g=el('figure'),i=el('img');i.src=p.data;i.alt=p.caption||'صورة';g.append(i,el('figcaption',p.caption));return g}
+function draw(){order();hideApply();forderApply();texts();$('title').textContent=C.title||'منتجعنا';for(const k of ['desc','terms'])$(k).textContent=C[k]||'';$('tb').hidden=!C.terms;$('logo').hidden=!C.logo;if(C.logo)$('logo').src=C.logo;document.documentElement.style.setProperty('--pri',C.color||'#0B7C9E');$('wa').hidden=!C.wa;$('wa').href='https://wa.me/'+String(C.wa||'').replace(/\D/g,'');
+unit=C.units.find(u=>unit&&u.id===unit.id)||C.units[0];$('units').textContent='';C.units.forEach(u=>{const b=el('button',null,'opt'+(u===unit?' on':''));b.type='button';b.append(el('b',u.name),el('span',u.price+' '+t('cur')+(u.wprice?' · '+t('we')+' '+u.wprice:'')));b.onclick=()=>{unit=u;draw()};$('units').append(b)});
+$('up').textContent='';$('rp').textContent='';P.forEach(p=>{if(unit&&p.target===unit.id)$('up').append(fig(p));if(p.target==='resort')$('rp').append(fig(p))});
+const today=new Date().toLocaleDateString('en-CA'),f=$('f').elements;f.in.min=f.out.min=today;
+const list=B.filter(b=>unit&&b.unit===unit.id&&b.out>today).sort((a,b)=>a.in.localeCompare(b.in));$('busy').textContent=list.length?t('busy')+list.map(b=>b.in+' إلى '+b.out).join('، '):'';
+$('total').textContent=unit&&f.out.value>f.in.value&&f.in.value?t('total')+total(unit,f.in.value,f.out.value)+' '+t('cur'):''}
+$('f').oninput=draw;
+$('f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),m=$('m');if(!unit||d.out<=d.in)return m.textContent=t('dates');
+if(B.some(b=>b.unit===unit.id&&overlap(d,b)))return m.textContent=t('taken');
+const btn=e.target.querySelector('button');btn.disabled=true;
+try{const ref=await db.collection('bookings').add({...d,unit:unit.id,price:total(unit,d.in,d.out),status:'جديد',uid:au.currentUser.uid,at:Date.now()});const mb={id:ref.id,no:ref.id.slice(-6),unit:unit.name,in:d.in,out:d.out,name:d.name,total:total(unit,d.in,d.out)};try{localStorage.setItem('myBooking',JSON.stringify(mb))}catch(x){}showMine(mb);watch();e.target.reset();m.textContent=C.okmsg||'وصلنا طلبك وبنتواصل معك للتأكيد.';$('pay').textContent=C.pay||'';$('pay').hidden=!C.pay}catch(x){m.textContent=t('err')}btn.disabled=false};
+function settings(){$('cf').textContent='';TX.forEach(([k,l])=>{const w=el('label',l),i=el(['desc','terms','okmsg','pay'].includes(k)?'textarea':'input');i.id='c_'+k;if(k==='color')i.type='color';i.value=C[k]||(k==='color'?'#0B7C9E':'');w.append(i);$('cf').append(w)});const box=el('details','', 'card');box.append(el('summary','نصوص الموقع'));Object.keys(D).forEach(k=>{const w=el('label',D[k]),i=el('input');i.id='t_'+k;i.value=t(k);w.append(i);box.append(w)});$('cf').append(box,sorter('ord','ترتيب الأقسام',keys(),N),sorter('ford','ترتيب خانات الحجز',fkeys(),FN));$('us').textContent='';C.units.forEach(row)}
+function row(u){const d=el('div',null,'card');d.dataset.id=u.id;[['name','اسم الوحدة'],['price','سعر الليلة'],['wprice','سعر الويكند']].forEach(([k,l])=>{const i=el('input');i.placeholder=l;i.value=u[k]||'';if(k!=='name')i.type='number';d.append(i)});const x=el('button','حذف الوحدة');x.onclick=()=>d.remove();d.append(x);$('us').append(d)}
+function options(){for(const [s,first] of [[$('bf').elements.unit,[]],[$('pt'),[{id:'resort',name:'مرافق المنتجع'}]]]){const v=s.value;s.textContent='';[...first,...C.units].forEach(u=>{const o=el('option',u.name);o.value=u.id;s.append(o)});if(v)s.value=v}}
+const say=t=>$('am').textContent=t,fail=()=>say('ما تمت العملية، تأكد من الاتصال وقواعد Firebase');
+const save=()=>db.doc('config/main').set(C).then(()=>say('تم الحفظ')).catch(fail);
+$('au').onclick=()=>row({id:'u'+Date.now()});
+$('sv').onclick=()=>{TX.forEach(([k])=>C[k]=$('c_'+k).value.trim());C.order=[...$('ord').children].map(r=>r.dataset.k);C.forder=[...$('ford').children].map(r=>r.dataset.k);C.hide=[...document.querySelectorAll('#ord>div,#ford>div')].filter(r=>!r.querySelector('input').checked).map(r=>r.dataset.k);C.tx={};Object.keys(D).forEach(k=>C.tx[k]=$('t_'+k).value);C.units=[...$('us').children].map(d=>{const i=d.querySelectorAll('input');return{id:d.dataset.id,name:i[0].value.trim(),price:+i[1].value||0,wprice:+i[2].value||0}}).filter(u=>u.name);save()};
+function shrink(file,max,type){return new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL(type,.7))};i.src=URL.createObjectURL(file)})}
+$('cl').onchange=async e=>{try{C.logo=await shrink(e.target.files[0],240,'image/png');save()}catch(x){say('تعذرت قراءة الصورة')}};
+$('nl').onclick=()=>{C.logo='';save()};
+$('pf').onchange=async e=>{say('جاري الرفع…');try{for(const file of e.target.files)await db.collection('photos').add({target:$('pt').value,caption:$('pc').value,data:await shrink(file,1000,'image/jpeg')});say('تم الرفع')}catch(x){fail()}e.target.value=''};
+function photos(){$('pl').textContent='';P.forEach(p=>{const g=fig(p),x=el('button','حذف الصورة');x.onclick=()=>{if(confirm('حذف الصورة؟'))db.doc('photos/'+p.id).delete().catch(fail)};g.append(el('b',p.target==='resort'?'مرافق المنتجع':uname(p.target)),x);$('pl').append(g)})}
+const busyOn=s=>s==='مؤكد'||s==='وصل';
+$('bf').onreset=()=>edit=null;
+$('bf').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(d.out<=d.in)return say('تاريخ الخروج لازم بعد الدخول');
+const c=busyOn(d.status)&&BK.find(b=>b.id!==edit&&busyOn(b.status)&&b.unit===d.unit&&overlap(d,b));if(c)return say('تعارض مع حجز '+c.name);
+const ref=edit?db.doc('bookings/'+edit):db.collection('bookings').doc(),w=db.batch();w.set(ref,{...d,at:Date.now()},{merge:true});const s=db.doc('busy/'+ref.id);busyOn(d.status)?w.set(s,{unit:d.unit,in:d.in,out:d.out}):w.delete(s);
+try{await w.commit();e.target.reset();say('تم الحفظ')}catch(x){fail()}};
+function bookings(){$('bl').textContent='';BK.forEach(b=>{const c=el('div',null,'card'),a=el('button','تعديل'),x=el('button','حذف','opt');
+c.append(el('b',b.name+' – '+b.status+' – #'+b.id.slice(-6)),el('div',uname(b.unit)+' | '+b.in+' إلى '+b.out),el('div',b.phone+' | المتبقي: '+((+b.price||0)-(+b.paid||0))));
+a.onclick=()=>{edit=b.id;for(const k in b)if($('bf').elements[k])$('bf').elements[k].value=b[k];$('bf').scrollIntoView()};
+x.onclick=()=>{if(!confirm('حذف الحجز؟'))return;const w=db.batch();w.delete(db.doc('bookings/'+b.id));w.delete(db.doc('busy/'+b.id));w.commit().catch(fail)};const st=el('select');['جديد','مؤكد','وصل','منتهي','ملغي'].forEach(v=>st.append(el('option',v)));st.value=b.status;st.setAttribute('aria-label','حالة الحجز');st.onchange=()=>setStatus(b,st.value,st);c.append(st,a,x);$('bl').append(c)})}
+const docs=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+$('lg').onclick=()=>{$('login').hidden=!$('login').hidden;$('login').scrollIntoView({behavior:'smooth'})};
+$('lok').onclick=()=>au.signInWithEmailAndPassword($('le').value.trim(),$('lp').value).then(()=>$('lp').value='').catch(()=>$('m').textContent='الإيميل أو كلمة المرور غير صحيحة');
+$('out').onclick=()=>au.signOut();
+const show=()=>$('wrap').style.visibility='';
+try{const c=JSON.parse(localStorage.getItem('cfg'));if(c){C=c;C.units=C.units||[];draw();show()}}catch(x){}
+setTimeout(show,8000);
+mine();try{firebase.initializeApp(FB);db=firebase.firestore();au=firebase.auth();
+db.doc('config/main').onSnapshot(s=>{if(s.exists)C=s.data();C.units=C.units||[];draw();show();try{localStorage.setItem('cfg',JSON.stringify(C))}catch(x){}if(!$('adm').hidden){settings();options()}},show);
+db.collection('photos').onSnapshot(s=>{P=docs(s);draw();photos()});
+db.collection('busy').onSnapshot(s=>{B=docs(s);draw()});
+au.onAuthStateChanged(u=>{subs.forEach(f=>f());subs=[];if(!u)return au.signInAnonymously().catch(()=>{});const adm=!!u.email;if(!adm)watch();$('adm').hidden=!adm;$('guest').hidden=adm;
+if(adm){$('mine').hidden=true;settings();options();photos();subs=[db.collection('bookings').onSnapshot(s=>{BK=docs(s).sort((a,b)=>b.at-a.at);bookings()},()=>say('هذا الحساب مو حساب الإدارة'))]}})}
+catch(e){show();$('m').textContent='الموقع ما ارتبط بـ Firebase للحين.'}
+</script></body></html>
